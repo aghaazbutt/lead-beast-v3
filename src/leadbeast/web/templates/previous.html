@@ -1,0 +1,170 @@
+{% extends "base.html" %}{% block title %}Previous clients · LeadBeast{% endblock %}
+{% block content %}
+{% set admin = user and user.can('approver') %}
+<header class="page-head">
+  <div>
+    <h1>Previous clients</h1>
+    <div class="sub">Businesses we served before that are now On-Hold or In-Active. Any business on the call list
+      that matches one of them (website, phone, or name and city) gets a <b>Previous client</b> tag.</div>
+  </div>
+</header>
+
+{% if ok %}<div class="flash ok">{{ ok }}</div>{% endif %}
+{% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
+
+{# Each box is a filter: click it to see only those clients. #}
+{% macro box(href, active, label, value, sub='', cls='') -%}
+<a class="kpi kpi-link {{ 'on' if active }}" href="{{ href }}" {{ 'aria-current="true"' if active }} title="Show {{ label|lower }}">
+  <div class="l">{{ label }}</div><div class="v {{ cls }}">{{ value }}</div>{% if sub %}<div class="d">{{ sub }}</div>{% endif %}</a>
+{%- endmacro %}
+<section class="kpis" aria-label="Summary">
+  {{ box('/previous', not status and not show and not q, 'On the list', counts.get('total', 0), 'show all') }}
+  {{ box('/previous?status=on_hold', status == 'on_hold' and not show, 'On-Hold', counts.get('on_hold', 0), 'restart call after ' ~ onhold_days ~ ' days', 'accent') }}
+  {{ box('/previous?status=inactive', status == 'inactive' and not show, 'In-Active', counts.get('inactive', 0), 'no reminder') }}
+  {{ box('/previous?show=matched', show == 'matched', 'Found on our call list', counts.get('matched', 0), 'tagged as previous client') }}
+  {{ box('/previous?show=archived', show == 'archived', 'From archived copy', counts.get('archived', 0), 'site down, older details') }}
+  {{ box('/previous?show=unreadable', show == 'unreadable', 'Website not readable', counts.get('unreadable', 0), 'name and website only', 'red' if counts.get('unreadable') else '') }}
+</section>
+{% if show or status or q %}
+<div class="filter-note">Showing {{ rows|length }} client{{ 's' if rows|length != 1 }}
+  {%- if status %} · {{ 'On-Hold' if status == 'on_hold' else 'In-Active' }}{% endif %}
+  {%- if show %} · {{ SHOW[show] }}{% endif %}
+  {%- if q %} · matching "{{ q }}"{% endif %}
+  · <a class="link" href="/previous">show all</a></div>
+{% endif %}
+
+{% if admin %}
+<details class="card add-prev">
+  <summary><b>Add a previous client by hand</b></summary>
+  <form method="post" action="/previous/add" class="call-form" id="add-prev">
+    <label class="field pick-biz">
+      <span class="label">Pick from the call list <span class="muted">(name, website, phone and address are copied from our records)</span></span>
+      <select name="business_id" id="pick-biz">
+        <option value="">Not on the call list: type the name and website below</option>
+        {% for bid, label in picks %}<option value="{{ bid }}">{{ label }}</option>{% endfor %}
+      </select>
+      {% if not picks %}<span class="hint">Every call-list business is already on the list.</span>{% endif %}
+    </label>
+    <label class="field picked-only" hidden>
+      <span class="label">Why did work stop?</span>
+      <select name="reason" disabled>
+        {% for k, v in END_REASONS.items() %}<option value="{{ k }}" {{ 'selected' if k == 'other' }}>{{ v }}</option>{% endfor %}
+      </select>
+      <span class="hint">On-Hold keeps it on the call list (restart call in {{ onhold_days }} days); In-Active takes it off the call list.</span>
+    </label>
+    <div class="cf-fields typed-fields">
+      <label class="field"><span class="label">Client name</span><input name="name" required maxlength="300"></label>
+      <label class="field"><span class="label">Website <span class="muted">(we read it for phone and address)</span></span>
+        <input name="website" placeholder="https://example.com"></label>
+    </div>
+    <div class="st-pick" role="radiogroup" aria-label="Status">
+      <label class="pill-tab sq"><input type="radio" name="status" value="on_hold" required><span>On-Hold</span></label>
+      <label class="pill-tab sq"><input type="radio" name="status" value="inactive" required><span>In-Active</span></label>
+    </div>
+    <label class="field"><span class="label">Note</span><textarea name="note" rows="2" maxlength="2000"></textarea></label>
+    <div class="actions"><button class="primary" type="submit">Add to the list</button></div>
+  </form>
+</details>
+<script>
+(function () {  // picking a call-list business replaces typing the name and website
+  var pick = document.getElementById('pick-biz'), typed = document.querySelector('#add-prev .typed-fields');
+  if (!pick || !typed) return;
+  function sync() {
+    var picked = !!pick.value, only = document.querySelector('#add-prev .picked-only');
+    typed.hidden = picked;
+    typed.querySelectorAll('input').forEach(function (i) { i.disabled = picked; });
+    if (only) { only.hidden = !picked; only.querySelectorAll('select').forEach(function (i) { i.disabled = !picked; }); }
+  }
+  pick.addEventListener('change', sync); sync();
+})();
+</script>
+{% endif %}
+
+<section class="card flush">
+  <form class="tabbar" method="get" action="/previous" role="search">
+    {% if show %}<input type="hidden" name="show" value="{{ show }}">{% endif %}
+    {% for k, label in [('', 'All'), ('on_hold', 'On-Hold'), ('inactive', 'In-Active')] %}
+    <label class="pill-tab soft"><input type="radio" name="status" value="{{ k }}" {{ 'checked' if status == k }} onchange="this.form.submit()"><span>{{ label }}</span></label>
+    {% endfor %}
+    <span class="spacer"></span>
+    <input type="search" name="q" value="{{ q }}" placeholder="Search name, website, city, phone" aria-label="Search" style="width:260px">
+    <button type="submit" class="btn-sm">Search</button>
+    {% if q or status %}<a class="btn btn-sm" href="/previous">Clear</a>{% endif %}
+  </form>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Client</th><th>Status</th><th>Phone</th><th>Location</th><th>Trade</th><th>On our call list</th>{% if admin %}<th></th>{% endif %}</tr></thead>
+      <tbody>
+      {% for r in rows %}{% set p = r.p %}
+        <tr>
+          <td style="min-width:220px"><div class="t">{{ p.name }}</div>
+            <div class="m">{% if p.website %}<a class="link" href="{{ p.website }}" target="_blank" rel="noopener">{{ p.website|replace('https://', '')|replace('http://', '')|trim('/') }}</a>{% else %}No website{% endif %}
+              {% if p.crawl_status == 'not_readable' %}<br><span class="warn-txt">Website not readable{{ ': ' ~ p.crawl_note if p.crawl_note }}</span>
+              {% elif p.crawl_status == 'archived' %}<br><span class="warn-txt">Site is down. Details {{ p.crawl_note }}</span>
+              {% elif p.crawl_note %}<br><span class="muted">{{ p.crawl_note }}</span>{% endif %}
+              {% if p.note %}<br><span class="ink2">Note: {{ p.note }}</span>{% endif %}</div></td>
+          <td><span class="chip chip-sm {{ 'cust-onhold' if p.status == 'on_hold' else 'cust-former' }}">{{ r.status_label }}</span>
+            <div class="m">{{ {'import': 'From client list', 'client_ended': 'Stop work', 'manual': 'Added by hand'}.get(p.source, p.source) }}</div>
+            {% if admin and p.status == 'on_hold' %}
+            <form method="post" action="/previous/{{ p.id }}/convert" class="convert">
+              <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="filt" value="{{ status }}"><input type="hidden" name="show" value="{{ show }}">
+              <span class="m">Change to:</span>
+              {% if r.business_id %}<button class="btn-sm btn-reach" type="submit" name="to" value="active" title="Restarted with us: client again on the call list, removed from this list">Active</button>{% endif %}
+              <button class="btn-sm" type="submit" name="to" value="inactive" title="{{ 'Taken off the call list' if r.business_id and r.how == 'linked' else 'No reminder' }}">In-Active</button>
+            </form>
+            {% elif admin and p.status == 'inactive' %}
+            <form method="post" action="/previous/{{ p.id }}/convert" class="convert">
+              <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="filt" value="{{ status }}"><input type="hidden" name="show" value="{{ show }}">
+              <span class="m">Change to:</span>
+              <button class="btn-sm" type="submit" name="to" value="on_hold">On-Hold</button>
+            </form>
+            {% endif %}</td>
+          <td class="num" style="white-space:nowrap">{{ p.phone_e164|phone if p.phone_e164 else '—' }}{% if p.email %}<div class="m">{{ p.email }}</div>{% endif %}</td>
+          <td>{{ r.location or '—' }}{% if p.address_line %}<div class="m">{{ p.address_line }}</div>{% endif %}</td>
+          <td>{{ p.trade|humanize if p.trade else '—' }}</td>
+          <td>{% if r.off_call_list %}<a class="link" href="/business/{{ r.business_id }}">{{ r.business_name }}</a>
+              <div class="m warn-txt">Work stopped: off the call list</div>
+              {% if admin %}<form method="post" action="/previous/{{ p.id }}/back" class="inline">
+                <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="filt" value="{{ status }}"><input type="hidden" name="show" value="{{ show }}">
+                <button class="btn-sm" type="submit" style="margin-top:6px">Back to call list</button></form>{% endif %}
+            {% elif r.business_id %}<a class="link" href="/calls/{{ r.business_id }}">{{ r.business_name }}</a>
+              <div class="m">{{ 'work stopped, On hold' if r.how == 'linked' else 'matched by ' ~ r.how }}</div>
+            {% else %}<span class="muted">Not on the call list</span>{% endif %}</td>
+          {% if admin %}
+          <td class="prev-actions">
+            <details>
+              <summary class="btn btn-sm">Edit</summary>
+              <form method="post" action="/previous/{{ p.id }}/edit" class="call-form">
+                <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="filt" value="{{ status }}"><input type="hidden" name="show" value="{{ show }}">
+                <div class="st-pick">
+                  <label class="pill-tab sq"><input type="radio" name="status" value="on_hold" {{ 'checked' if p.status == 'on_hold' }}><span>On-Hold</span></label>
+                  <label class="pill-tab sq"><input type="radio" name="status" value="inactive" {{ 'checked' if p.status == 'inactive' }}><span>In-Active</span></label>
+                </div>
+                <label class="field"><span class="label">Note</span><textarea name="note" rows="2" maxlength="2000">{{ p.note or '' }}</textarea></label>
+                <div class="actions"><button class="primary btn-sm" type="submit">Save</button></div>
+              </form>
+              {% if p.website %}
+              <form method="post" action="/previous/{{ p.id }}/reread" class="inline">
+                <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="filt" value="{{ status }}"><input type="hidden" name="show" value="{{ show }}">
+                <button class="btn-sm" type="submit">Read website again</button>
+              </form>
+              {% endif %}
+              <details class="remove-step">
+                <summary class="small">Remove from the list</summary>
+                <form method="post" action="/previous/{{ p.id }}/remove" class="inline">
+                  <input type="hidden" name="q" value="{{ q }}"><input type="hidden" name="filt" value="{{ status }}"><input type="hidden" name="show" value="{{ show }}">
+                  <button class="btn-sm danger" type="submit">Yes, remove {{ p.name }}</button>
+                </form>
+              </details>
+            </details>
+          </td>
+          {% endif %}
+        </tr>
+      {% else %}
+        <tr><td colspan="7" class="empty">{{ 'No previous client matches.' if q or status else 'No previous clients yet.' }}</td></tr>
+      {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

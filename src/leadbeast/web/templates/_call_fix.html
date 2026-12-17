@@ -1,0 +1,26 @@
+{# Resolve an open "Do not call". mode = 'list' (htmx) or 'brief'. #}
+<form class="fix-form switch-form" method="post" action="/calls/{{ b.id }}/fix"
+  {% if mode == 'list' %}hx-post="/calls/{{ b.id }}/fix" hx-target="#biz-{{ b.id }}" hx-swap="outerHTML"{% endif %}>
+  <div class="cf-head">Fix the issue: {{ st.reason_label or 'Do not call' }}</div>
+  <div class="cf-hint">
+    {% if st.reason == 'asked_not_to_call' %}Check the note: was it really the owner or a manager who asked? If yes, confirm it and nobody will contact them again. If it was someone else, mark it fine to call again.
+    {% elif st.reason in ['wrong_number', 'disconnected', 'wrong_business'] %}Find the right number on their own website, Google profile or state licence record, then enter it here.
+    {% else %}Check what went wrong and fix it before anyone calls again.{% endif %}
+  </div>
+  <div class="st-pick" role="radiogroup" aria-label="How it was fixed">
+    {% for k, v in FIX_CHOICES.items() %}
+    <label class="pill-tab sq"><input type="radio" name="resolution" value="{{ k }}" required><span>{{ v }}</span></label>
+    {% endfor %}
+  </div>
+  <div class="cf-fields">
+    <label class="field lf lf-new_number" hidden>
+      <span class="label">Correct phone number</span>
+      <input type="tel" name="phone" placeholder="(916) 555-0123" disabled required>
+    </label>
+  </div>
+  <label class="field">
+    <span class="label">How did you check it?</span>
+    <textarea name="note" maxlength="2000" rows="2" placeholder="e.g. Number from their website contact page"></textarea>
+  </label>
+  <div class="actions"><button class="primary" type="submit">Save fix</button></div>
+</form>

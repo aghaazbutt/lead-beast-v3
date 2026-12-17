@@ -1,0 +1,34 @@
+{# One business on the call list: its row plus the (hidden) call result form. Swapped as a whole by htmx. #}
+{% set mode = 'list' %}
+<tbody class="biz" id="biz-{{ b.id }}" data-level="{{ b.level }}" data-trade="{{ b.trade }}"
+       data-group="{{ st.group }}" data-text="{{ (b.name ~ ' ' ~ b.city)|lower }}">
+  <tr class="click call-row" data-href="/calls/{{ b.id }}" tabindex="0">
+    <td style="min-width:220px"><div class="t"><a href="/calls/{{ b.id }}">{{ b.name }}</a>
+      {% set sm = true %} {% include "_cust_tag.html" %}</div>
+      <div class="m">{{ b.trade|humanize or 'Trade unknown' }}{{ ' · ' ~ b.city if b.city }}</div></td>
+    <td class="num" style="white-space:nowrap">{% if b.phone %}<a class="link dial" href="tel:{{ b.phone_tel }}" data-dial="/calls/{{ b.id }}/dial" title="Call (we'll ask you for the result)">{{ b.phone }}</a>{% else %}—{% endif %}</td>
+    <td><span class="chip chip-sm fb-{{ b.fb_status }}">{{ FB_TEXT.get(b.fb_status, 'Not checked') }}</span></td>
+    <td>{% if b.findings %}{{ b.findings[0].title }}{% if b.findings|length > 1 %} <span class="muted">+{{ b.findings|length - 1 }} more</span>{% endif %}{% else %}<span class="muted">No clear gap, pitch growth</span>{% endif %}</td>
+    <td><span class="chip lvl-{{ b.level|lower }}">{{ b.level }}</span></td>
+    <td class="cs-cell">
+      {% include "_call_status.html" %}
+      <div class="cs-actions">
+        <button type="button" class="btn btn-sm cs-toggle {{ 'btn-panic' if st.unlogged or st.group == 'fix' }}" aria-expanded="{{ 'true' if open else 'false' }}">
+          {% if st.group == 'fix' %}Fix issue{% elif st.unlogged %}Log result
+          {% elif st.customer == 'client' %}Log check-in{% elif st.group == 'onhold' %}Log restart call{% elif st.customer == 'former' %}Update status
+          {% else %}Update status{% endif %}</button>
+        {% if ok %}<span class="saved small">{{ ok }}</span>{% endif %}
+      </div>
+    </td>
+  </tr>
+  <tr class="log-row" {{ '' if open else 'hidden' }}>
+    <td colspan="6">
+      {% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
+      <div class="log-forms">
+        {% if st.group == 'fix' %}{% include "_call_fix.html" %}{% endif %}
+        {% include "_call_form.html" %}
+        {% if user and user.can('approver') and st.customer == 'client' %}{% include "_call_end.html" %}{% endif %}
+      </div>
+    </td>
+  </tr>
+</tbody>

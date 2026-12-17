@@ -1,0 +1,148 @@
+{% extends "base.html" %}{% block title %}{{ b.name }} · Call brief{% endblock %}
+{% block content %}
+<div class="call-nav">
+  <a class="back" href="/calls">&larr; Call list</a>
+  <span class="small muted">Business {{ pos }} of {{ total }}</span>
+  <span class="actions">
+    {% if prev %}<a class="btn btn-sm" href="/calls/{{ prev.id }}" title="{{ prev.name }}">&larr; Previous</a>{% endif %}
+    {% if next %}{% if st.unlogged %}<a class="btn btn-sm btn-panic" href="#log" title="Log what happened before moving on">Log the result first</a>
+    {% else %}<a class="btn btn-sm" href="/calls/{{ next.id }}" title="{{ next.name }}">Next &rarr;</a>{% endif %}{% endif %}
+  </span>
+</div>
+
+<header class="biz-head">
+  <div>
+    <div class="title"><h1>{{ b.name }}</h1><span class="chip lvl-{{ b.level|lower }}">{{ b.level }} opportunity</span>
+      <a class="chip {{ st.css }}" href="#log" title="Call status">{{ st.label }}</a>
+      {% if st.previous and not st.customer %}{% set sm = false %}{% include "_cust_tag.html" %}{% endif %}</div>
+    <div class="meta">{{ b.trade|humanize or 'Trade unknown' }}{{ ' · ' ~ b.address if b.address }}</div>
+  </div>
+  <div class="actions">
+    {% if b.phone %}<a class="btn btn-primary btn-lg call-btn dial" href="tel:{{ b.phone_tel }}" data-dial="/calls/{{ b.id }}/dial">Call {{ b.phone }}</a>{% endif %}
+    {% if b.email %}<a class="btn" href="mailto:{{ b.email }}">Email</a>{% endif %}
+    {% if b.website %}<a class="btn" href="{{ b.website }}" target="_blank" rel="noopener">Website</a>{% endif %}
+    {% if b.facebook %}<a class="btn" href="{{ b.facebook }}" target="_blank" rel="noopener">Facebook</a>{% endif %}
+    {% if b.instagram %}<a class="btn" href="{{ b.instagram }}" target="_blank" rel="noopener">Instagram</a>{% endif %}
+  </div>
+</header>
+
+{% if st.customer == 'client' %}
+<div class="cust-banner client"><b>Client since {{ st.client_since|calldate(today) }}</b>{% if st.services %} · {{ st.services|map('svc')|join(', ') }}{% endif %}
+  <span>This is a check-in call, not a cold call. Use the script on the right.</span></div>
+{% elif st.customer == 'former' %}
+<div class="cust-banner {{ 'onhold' if st.group == 'onhold' else 'former' }}"><b>Previous client · {{ st.end_status_label }} since {{ st.ended_on|calldate(today) }}{{ ' (' ~ st.end_reason_label ~ ')' if st.end_reason_label }}</b>{% if st.services %} · had {{ st.services|map('svc')|join(', ') }}{% endif %}
+  <span>{{ 'They paused, so this is a "ready to restart?" call. Use the script on the right.' if st.group == 'onhold' else 'In-Active: no reminder. If you do call, it is a friendly catch-up, not a cold call.' }}</span></div>
+{% elif st.previous %}
+<div class="cust-banner {{ 'onhold' if st.previous.status == 'on_hold' else 'former' }}"><b>On our Previous clients list · {{ st.previous.status_label }}</b> as "{{ st.previous.name }}" (matched by {{ st.previous.how }})
+  <span>We worked with them before, so do not pitch them as a stranger. <a class="link" href="/previous?q={{ st.previous.name|urlencode }}">See the entry</a></span></div>
+{% endif %}
+{% if ok %}<div class="flash ok">{{ ok }}</div>{% endif %}
+{% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
+{% for t in b.tips %}<div class="flash bad">{{ t }}</div>{% endfor %}
+
+<section class="tiles quick" aria-label="At a glance">
+  <div class="tile"><div class="k">Ask for</div><div class="v">{{ b.owner or 'The owner' }}</div>
+    <div class="d">{{ 'Owner or licence holder' if b.owner else 'Name not on file' }}</div></div>
+  <div class="tile"><div class="k">In business</div><div class="v">{{ (b.years ~ ' years') if b.years else 'Unknown' }}</div>
+    <div class="d">{{ (b.staff ~ ' staff') if b.staff else 'Small local business' }}</div></div>
+  <div class="tile"><div class="k">Open and real</div><div class="v">{{ b.verified }}</div>
+    <div class="d">{{ 'Checked by our team' if b.verified != 'Not confirmed' else 'Confirm on the call' }}</div></div>
+  <div class="tile"><div class="k">Facebook</div><div class="v"><span class="chip fb-{{ b.fb_status }}">{{ FB_TEXT.get(b.fb_status, 'Not checked') }}</span></div>
+    <div class="d">{{ ('Last post ' ~ b.fb_last_post) if b.fb_last_post else ('No posts found' if b.fb_status in ['inactive', 'unavailable'] else '&nbsp;'|safe) }}</div></div>
+</section>
+
+<div class="cols">
+  <div class="col-main">
+    <section class="card">
+      <div class="card-title"><h2>What we noticed</h2><span class="note">Only things we checked ourselves</span></div>
+      {% if b.findings %}
+      <ol class="findings">
+        {% for f in b.findings %}
+        <li>
+          <div class="f-top"><span class="f-title">{{ f.title }}</span>{% if f.weight > 1 %}<span class="chip chip-sm gap-chip">Big one</span>{% endif %}</div>
+          <div class="f-detail">{{ f.detail }}</div>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <div class="prose">No obvious gaps. Their online presence looks healthy, so pitch growth: more reach and more {{ 'patients' if b.trade == 'dental' else 'customers' }}.</div>
+      {% endif %}
+      {% if b.fb_summary %}<div class="note-box"><div class="t">Facebook check</div>{{ b.fb_summary }}</div>{% endif %}
+    </section>
+
+    <section class="card">
+      <div class="card-title"><h2>{{ 'What to offer next' if st.customer == 'client' else 'How we can help' }}</h2>
+        <span class="note">{{ 'Services they do not have yet' if st.customer == 'client' else 'What to offer, in this order' }}</span></div>
+      <div class="tiles two">
+        {% for s in offers %}
+        <div class="tile help"><div class="v">{{ s.name }}</div><div class="d">{{ s.pitch }}</div></div>
+        {% else %}<div class="prose">They already have every service we offer. Ask for a referral instead.</div>
+        {% endfor %}
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title"><h2>Call history</h2>
+        <span class="note">{{ st.attempts }} result{{ 's' if st.attempts != 1 }} logged</span></div>
+      {% if st.history %}
+      <ol class="history">
+        {% for e in st.history %}
+        <li class="h-{{ e.kind }}">
+          <div class="h-top"><b>{{ e.label }}</b>{% if e.reason_label %} · {{ e.reason_label }}{% endif %}
+            {%- if e.due_date %} · {{ {'meeting': 'meeting', 'not_interested': 'one more try', 'client_ended': 'ended'}.get(e.kind, 'call back') }} {{ e.due_date|calldate(today) }}{% if e.due_time %} at {{ e.due_time|clock }}{% endif %}{% endif %}
+            {%- if e.value is not none %} · ${{ '{:,.0f}'.format(e.value) }}{% endif %}
+            {%- if e.phone %} · new number {{ e.phone|phone }}{% endif %}</div>
+          <div class="m">{{ e.at|callwhen }} · {{ e.actor }}</div>
+          {% if e.note %}<div class="h-note">{{ e.note }}</div>{% endif %}
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <div class="prose">Not contacted yet. Press Call, then log what happened here.</div>
+      {% endif %}
+    </section>
+  </div>
+
+  <aside class="col-side">
+    <section class="card script">
+      <h2>{{ 'Restart script' if st.group == 'onhold' else {'client': 'Check-in script', 'former': 'Catch-up script'}.get(st.customer, 'What to say') }}</h2>
+      <div><div class="step-k">1. Open</div><p>{{ script.opener }}</p></div>
+      {% if script.points %}
+      <div><div class="step-k">2. {{ 'Bring up' if st.customer else 'Point out' }}</div>
+        <ul>{% for p in script.points %}<li>{{ p }}</li>{% endfor %}</ul></div>
+      {% endif %}
+      <div><div class="step-k">{{ 3 if script.points else 2 }}. Ask</div>
+        <ul>{% for q in script.questions %}<li>{{ q }}</li>{% endfor %}</ul></div>
+      <div><div class="step-k">{{ 4 if script.points else 3 }}. Close</div><p>{{ script.close }}</p></div>
+    </section>
+
+    {% set mode = 'brief' %}
+    <section class="card call-result {{ 'must' if st.unlogged or st.group == 'fix' }}" id="log">
+      <div class="card-title"><h2>Call status</h2></div>
+      <div class="cs-now">{% include "_call_status.html" %}</div>
+      {% if st.unlogged %}<div class="flash bad">You pressed Call. Log what happened before moving to the next business.</div>{% endif %}
+      {% if st.group == 'fix' %}{% include "_call_fix.html" %}<hr class="soft">{% endif %}
+      {% include "_call_form.html" %}
+      {% if st.customer == 'client' and user and user.can('approver') %}<hr class="soft">{% include "_call_end.html" %}{% endif %}
+    </section>
+
+    {% if b.strengths %}
+    <section class="card" style="gap:10px">
+      <h2>Good to mention</h2>
+      <div class="chips">{% for s in b.strengths %}<span class="chip ok-chip">{{ s }}</span>{% endfor %}</div>
+      <div class="small muted">Open with a compliment. It makes the rest of the call easier.</div>
+    </section>
+    {% endif %}
+
+    <section class="card" style="gap:10px">
+      <h2>Contact details</h2>
+      <div class="kv">
+        <div><span class="muted">Phone</span><span class="val">{% if b.phone %}<a class="link" href="tel:{{ b.phone_tel }}">{{ b.phone }}</a>{% else %}None{% endif %}</span></div>
+        {% for p in b.other_phones %}<div><span class="muted">Other phone</span><span class="val">{{ p }}</span></div>{% endfor %}
+        <div><span class="muted">Email</span><span class="val">{% if b.email %}<a class="link" href="mailto:{{ b.email }}">{{ b.email }}</a>{% else %}None{% endif %}</span></div>
+        <div><span class="muted">Address</span><span class="val right">{{ b.address or 'Unknown' }}</span></div>
+      </div>
+    </section>
+  </aside>
+</div>
+{% endblock %}

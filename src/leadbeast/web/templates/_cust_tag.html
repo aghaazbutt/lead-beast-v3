@@ -1,0 +1,9 @@
+{# Customer / previous-client tag. Needs `st` (CallState). sm = small chip. #}
+{%- if st.customer == 'client' -%}
+<span class="chip {{ 'chip-sm' if sm }} cust-client">Client</span>
+{%- elif st.customer == 'former' -%}
+<span class="chip {{ 'chip-sm' if sm }} {{ 'cust-onhold' if st.group == 'onhold' else 'cust-former' }}" title="Previous client · {{ st.end_status_label }}">Previous client · {{ st.end_status_label }}</span>
+{%- elif st.previous -%}
+<a class="chip {{ 'chip-sm' if sm }} {{ 'cust-onhold' if st.previous.status == 'on_hold' else 'cust-former' }}" href="/previous?q={{ st.previous.name|urlencode }}"
+   title="On the Previous clients list as '{{ st.previous.name }}' (matched by {{ st.previous.how }})">Previous client · {{ st.previous.status_label }}</a>
+{%- endif -%}

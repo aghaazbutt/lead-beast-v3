@@ -1,0 +1,32 @@
+{# Admin only: stop work with this business (client or not). Collapsed so it is not pressed by accident. #}
+<details class="end-client">
+  <summary>Stop work</summary>
+  <form class="call-form" method="post" action="/calls/{{ b.id }}/end">
+    <input type="hidden" name="back" value="{{ mode }}">
+    <div class="cf-hint">The business goes on the <b>Previous clients</b> list.
+      <b>On-Hold</b>: stays on the call list, with a "ready to restart?" call {{ onhold_days }} days after the date below.
+      <b>In-Active</b>: taken off the call list (its history is kept; "Back to call list" on the Previous clients page undoes it).</div>
+    <div class="st-pick" role="radiogroup" aria-label="On-Hold or In-Active">
+      <label class="pill-tab sq"><input type="radio" name="ended_as" value="on_hold" required><span>On-Hold (paused)</span></label>
+      <label class="pill-tab sq"><input type="radio" name="ended_as" value="inactive" required><span>In-Active (stopped)</span></label>
+    </div>
+    <div class="cf-fields">
+      <label class="field">
+        <span class="label">Why did work stop?</span>
+        <select name="reason" required>
+          <option value="">Choose a reason</option>
+          {% for k, v in END_REASONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="field">
+        <span class="label">Stopped on</span>
+        <input type="date" name="ended_on" value="{{ today }}" max="{{ today }}">
+      </label>
+    </div>
+    <label class="field">
+      <span class="label">Note</span>
+      <textarea name="note" maxlength="2000" rows="2" placeholder="What did they say? Anything that would bring them back?"></textarea>
+    </label>
+    <div class="actions"><button class="btn-panic" type="submit">Stop work and move to previous clients</button></div>
+  </form>
+</details>

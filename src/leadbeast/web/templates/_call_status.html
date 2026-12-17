@@ -1,0 +1,12 @@
+<span class="chip chip-sm {{ st.css }}">{{ st.label }}</span>
+<div class="m cs-detail">
+{%- if st.unlogged %}<span class="over">Called {{ st.dialed_at|callwhen }} · result not logged</span>
+{%- elif st.group == 'fix' %}<span class="over">{{ st.reason_label }}: needs fixing</span>
+{%- elif st.due_date %}
+  <span class="{{ 'over' if st.overdue else ('today' if st.due_today else '') }}">{{ DUE_WORDS.get(st.due_kind, 'Due') }} {{ st.due_date|calldate(today) }}{% if st.due_time %} at {{ st.due_time|clock }}{% endif %}{% if st.overdue %} · overdue{% endif %}</span>
+  {%- if st.customer == 'client' and st.services %}<br>{{ st.services|map('svc')|join(', ') }}{% endif %}
+  {%- if st.customer == 'former' %}<br>Left {{ st.ended_on|calldate(today) }}{{ ' (' ~ st.end_reason_label ~ ')' if st.end_reason_label }}{% endif %}
+{%- elif st.customer == 'former' %}Left {{ st.ended_on|calldate(today) }}{{ ' (' ~ st.end_reason_label ~ ')' if st.end_reason_label }}
+{%- elif st.last_at %}{{ st.reason_label ~ ' · ' if st.reason_label }}{{ st.attempts }} call{{ 's' if st.attempts != 1 }} · last {{ st.last_at|callwhen }} by {{ st.last_by }}
+{%- endif %}
+</div>

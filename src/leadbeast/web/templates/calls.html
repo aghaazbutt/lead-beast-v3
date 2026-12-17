@@ -1,0 +1,102 @@
+{% extends "base.html" %}{% block title %}Call list · LeadBeast{% endblock %}
+{% block content %}
+<header class="page-head">
+  <div>
+    <h1>Call list</h1>
+    <div class="sub">What to do first is at the top. After every call, press <b>Update status</b> and log what happened.</div>
+  </div>
+  <div class="today-log">
+    {% if today_counts %}Logged today: {% for who, n in today_counts.items() %}<b>{{ who }}</b> {{ n }}{{ ' · ' if not loop.last }}{% endfor %}
+    {% else %}No call results logged yet today{% endif %}
+  </div>
+</header>
+{% if ok %}<div class="flash ok">{{ ok }}</div>{% endif %}
+{% if err %}<div class="flash bad">{{ err }}</div>{% endif %}
+
+<section class="kpis" aria-label="Summary">
+  <div class="kpi"><div class="l">Businesses</div><div class="v">{{ sum.total }}</div>
+    <div class="d">{{ sum.get('level_High', 0) }} High · {{ sum.get('level_Medium', 0) }} Medium · {{ sum.get('level_Low', 0) }} Low</div></div>
+  {# One card per tab; the tab cards always add up to "Businesses". The small line says what needs doing. #}
+  {% macro card(grp, label, sub, due=0, cls='') -%}
+  <button type="button" class="kpi kpi-link" data-grp="{{ grp }}" title="Show {{ label }}">
+    <div class="l">{{ label }}</div><div class="v {{ cls }}">{{ sum.get(grp, 0) }}</div>
+    <div class="d {{ 'due-txt' if due }}">{{ sub }}</div></button>
+  {%- endmacro %}
+  {{ card('todo', 'To call', sum.get('not_contacted', 0) ~ ' not contacted yet', cls='accent') }}
+  {{ card('follow', 'Follow-ups', sum.get('follow_due', 0) ~ ' due today or overdue', sum.get('follow_due', 0)) }}
+  {{ card('meeting', 'Meetings', sum.get('meeting_due', 0) ~ ' today or overdue', sum.get('meeting_due', 0)) }}
+  {{ card('fix', 'Needs fix', 'do not call, to check', sum.get('fix', 0), 'red' if sum.get('fix') else '') }}
+  {{ card('client', 'Clients', sum.get('client_due', 0) ~ ' check-in' ~ ('' if sum.get('client_due', 0) == 1 else 's') ~ ' due', sum.get('client_due', 0), 'accent') }}
+  {{ card('onhold', 'On hold', sum.get('onhold_due', 0) ~ ' restart call' ~ ('' if sum.get('onhold_due', 0) == 1 else 's') ~ ' due', sum.get('onhold_due', 0)) }}
+  {{ card('previous', 'Previous', 'In-Active, no reminder') }}
+  {{ card('closed', 'Closed', 'lost, do not call, or closed down') }}
+  {% if sum.get('unlogged') %}<div class="kpi kpi-warn"><div class="l">Result not logged</div><div class="v red">{{ sum.unlogged }}</div><div class="d">Call pressed, nothing saved (already counted above)</div></div>{% endif %}
+</section>
+
+<section class="card flush">
+  <div class="tabbar" role="group" aria-label="Filter by call status">
+    <label class="pill-tab soft"><input type="radio" name="grp" value="" checked><span>All {{ sum.total }}</span></label>
+    {% for k, v in GROUPS.items() %}
+    <label class="pill-tab soft"><input type="radio" name="grp" value="{{ k }}"><span>{{ v }} {{ sum.get(k, 0) }}</span></label>
+    {% endfor %}
+    <span class="spacer"></span>
+    <select id="lvl" aria-label="Opportunity">
+      <option value="">All opportunity</option>
+      {% for lv in ['High', 'Medium', 'Low'] %}<option value="{{ lv }}">{{ lv }}</option>{% endfor %}
+    </select>
+    <select id="trade" aria-label="Trade">
+      <option value="">All trades</option>
+      {% for t in trades %}<option value="{{ t }}">{{ t|humanize }}</option>{% endfor %}
+    </select>
+    <input type="search" id="q" placeholder="Search name or city" aria-label="Search">
+  </div>
+  <div class="table-wrap">
+    <table class="call-table">
+      <thead><tr><th>Business</th><th>Phone</th><th>Facebook</th><th>Main reason to call</th><th>Opportunity</th><th>Call status</th></tr></thead>
+      {% for b, st in rows %}
+        {% set open, err, ok = false, '', '' %}
+        {% include "_call_item.html" %}
+      {% else %}
+        <tbody><tr><td colspan="6" class="empty">No businesses yet.</td></tr></tbody>
+      {% endfor %}
+      <tbody id="no-match" hidden><tr><td colspan="6" class="empty">No business matches these filters.</td></tr></tbody>
+    </table>
+  </div>
+</section>
+
+<script>
+(function () {
+  var q = document.getElementById('q'), trade = document.getElementById('trade'),
+      lvl = document.getElementById('lvl'), none = document.getElementById('no-match');
+  function apply() {
+    var g = document.querySelector('input[name=grp]:checked').value, t = trade.value, l = lvl.value,
+        s = q.value.trim().toLowerCase(), shown = 0;
+    document.querySelectorAll('tbody.biz').forEach(function (r) {
+      var ok = (!g || r.dataset.group === g) && (!l || r.dataset.level === l) &&
+               (!t || r.dataset.trade === t) && (!s || r.dataset.text.indexOf(s) !== -1);
+      r.hidden = !ok; if (ok) shown++;
+    });
+    none.hidden = shown > 0;
+  }
+  document.querySelectorAll('input[name=grp]').forEach(function (x) { x.addEventListener('change', apply); });
+  // a summary card opens its tab
+  document.querySelectorAll('.kpi-link').forEach(function (k) {
+    k.addEventListener('click', function () {
+      var r = document.querySelector('input[name=grp][value="' + k.dataset.grp + '"]');
+      if (r) { r.checked = true; apply(); r.closest('.tabbar').scrollIntoView({behavior: 'smooth', block: 'start'}); }
+    });
+  });
+  trade.addEventListener('change', apply); lvl.addEventListener('change', apply); q.addEventListener('input', apply);
+  // rows are re-rendered after each save, so listen on the document
+  var SKIP = 'a,button,input,select,textarea,label,form';
+  document.addEventListener('click', function (e) {
+    var r = e.target.closest('tr.call-row');
+    if (r && !e.target.closest(SKIP)) location.href = r.dataset.href;
+  });
+  document.addEventListener('keydown', function (e) {
+    var r = e.target.closest && e.target.closest('tr.call-row');
+    if (r && e.key === 'Enter' && e.target === r) location.href = r.dataset.href;
+  });
+})();
+</script>
+{% endblock %}

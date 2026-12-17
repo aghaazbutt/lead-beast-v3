@@ -1,0 +1,62 @@
+{# Log what happened on a call. mode = 'list' (htmx, swaps the row) or 'brief' (plain post). #}
+<form class="call-form switch-form" method="post" action="/calls/{{ b.id }}/log"
+  {% if mode == 'list' %}hx-post="/calls/{{ b.id }}/log" hx-target="#biz-{{ b.id }}" hx-swap="outerHTML"{% endif %}>
+  <div class="cf-head">{% if st.group == 'fix' %}Or log a different result
+    {% elif st.customer == 'client' %}How did the check-in go?
+    {% elif st.group == 'onhold' %}Are they ready to restart?
+    {% elif st.customer == 'former' %}What happened on the call?
+    {% else %}What happened on the call?{% endif %}</div>
+  <div class="st-pick" role="radiogroup" aria-label="Call result">
+    {% for k, label in st.choices %}
+    <label class="pill-tab sq"><input type="radio" name="kind" value="{{ k }}" required><span>{{ label }}</span></label>
+    {% endfor %}
+  </div>
+  <div class="cf-fields">
+    <label class="field lf lf-follow_up lf-meeting {{ '' if st.next_is_final else 'lf-not_interested' }}" hidden>
+      <span class="label"><span data-for="follow_up">Call back on</span><span data-for="meeting">Meeting day</span><span data-for="not_interested">One more try on <span class="muted">(optional)</span></span></span>
+      <input type="date" name="due_date" disabled>
+    </label>
+    <label class="field lf lf-meeting" hidden>
+      <span class="label">Meeting time <span class="muted">(their local time, optional)</span></span>
+      <input type="time" name="due_time" disabled>
+    </label>
+    <label class="field lf lf-not_interested" hidden>
+      <span class="label">Why not?</span>
+      <select name="reason" disabled required>
+        <option value="">Choose a reason</option>
+        {% for k, v in NI_REASONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field lf lf-do_not_call" hidden>
+      <span class="label">What is the problem?</span>
+      <select name="reason" disabled required>
+        <option value="">Choose a problem</option>
+        {% for k, v in DNC_REASONS.items() %}<option value="{{ k }}">{{ v }}</option>{% endfor %}
+      </select>
+    </label>
+    <label class="field lf lf-client" hidden>
+      <span class="label">Deal value <span class="muted">($, optional)</span></span>
+      <input type="text" name="value" inputmode="decimal" placeholder="e.g. 1500" disabled>
+    </label>
+  </div>
+  <fieldset class="svc-pick lf lf-client" hidden>
+    <legend class="label">{{ 'What did they add?' if st.customer == 'client' else 'What did they buy?' }}</legend>
+    {% for k, name in SERVICE_NAMES.items() %}
+    <label class="svc"><input type="checkbox" name="service" value="{{ k }}" disabled> {{ name }}{% if k in st.services and st.customer == 'client' %} <span class="muted">(has it)</span>{% endif %}</label>
+    {% endfor %}
+  </fieldset>
+  <div class="cf-hint lf lf-not_interested" hidden>
+    {% if st.next_is_final %}This is their second "not interested". Saving closes this business; it stays in the list under Closed.
+    {% else %}We will put them back on the list for one more try. Leave the date empty to try again in {{ retry_days }} days.{% endif %}
+  </div>
+  <div class="cf-hint lf lf-do_not_call" hidden>It goes to <b>Needs fix</b>: check the number or the request, then fix it from this business.</div>
+  <div class="cf-hint lf lf-check_in" hidden>The next check-in will be due in {{ checkin_days }} days.</div>
+  <label class="field">
+    <span class="label">Note <span class="muted">(who you spoke to, what they said)</span></span>
+    <textarea name="note" maxlength="2000" rows="2"></textarea>
+  </label>
+  <div class="actions">
+    <button class="primary" type="submit">Save result</button>
+    {% if mode == 'brief' and next %}<button type="submit" name="then" value="{{ next.id }}">Save and go to next</button>{% endif %}
+  </div>
+</form>
