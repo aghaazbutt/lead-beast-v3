@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import AsyncIterator
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -13,15 +15,22 @@ from leadbeast import __version__
 from leadbeast.api.routes import router as api_router
 from leadbeast.core.errors import BudgetExceeded, LeadBeastError, NotFound, PolicyDenied
 from leadbeast.core.logging import configure
+from leadbeast.jobs.app import app as jobs_app
 from leadbeast.web.routes import router as web_router
 
 STATUS = {NotFound: 404, PolicyDenied: 403, BudgetExceeded: 402}
 
 
+@asynccontextmanager
+async def _lifespan(_: FastAPI) -> AsyncIterator[None]:
+    async with jobs_app.open_async():
+        yield
+
+
 def create_app() -> FastAPI:
     configure()
     app = FastAPI(title="LeadBeast", version=__version__, docs_url="/api/docs",
-                  openapi_url="/api/openapi.json")
+                  openapi_url="/api/openapi.json", lifespan=_lifespan)
 
     @app.exception_handler(LeadBeastError)
     async def _lb_error(_: Request, e: LeadBeastError) -> JSONResponse:
